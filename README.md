@@ -1,4 +1,30 @@
-# 跨境代发系统
+# Cross-border E-commerce Agent · 跨境商品刊登与订单处理
+
+**Python · Pydantic · FastAPI · SQLite**
+
+The model drafts product copy. Python calculates each SKU’s price, and an offline test checks the result against two known examples. The repository also includes marketplace adapters and order handling.
+
+## 一把露营椅的两个 SKU 怎么定价？
+
+同一件商品可以有多种英文描述，但给定相同成本和费率，售价应当一致。[ListingAgent.transform](ecommerce_agent/agent.py#L89-L118) 读取经过校验的草稿，逐个取出 SKU 的成本，再调用 [Python 定价函数](ecommerce_agent/pricing.py#L42-L85)。函数用 `Decimal` 计算，并把结果向上取整到分。
+
+| 测试样例 | 成本（CNY） | 头程运费（CNY） | 预期售价（SGD） |
+| --- | ---: | ---: | ---: |
+| 米白色标准款 | 58 | 10 | 23.50 |
+| 军绿色加宽款 | 69 | 10 | 27.30 |
+
+这里用的是[模拟商品数据](tests/test_listing_agent.py#L44-L80)和固定参数，不是实时汇率或成交数据。按示例汇率 0.19、佣金率 10%、目标净利率 35% 计算，第一款为 `(58 + 10) × 0.19 ÷ (1 − 0.10 − 0.35)`。如果两项费率之和达到或超过 100%，程序拒绝定价。
+
+### 只验证草稿转换和定价
+
+在仓库根目录的 Python 虚拟环境中安装依赖后，运行以下单个测试文件。测试使用模拟客户端，不需要模型密钥，也不会提交真实商品。
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -p "test_listing_agent.py" -v
+```
+
+[定价与异常用例](tests/test_listing_agent.py#L83-L108) · [数据模型](ecommerce_agent/models.py) · [平台适配器](platform_adapters/registry.py) · [订单存储](fulfillment_store.py)
 
 ## 模块 1：货源数据采集与解析器
 
@@ -23,7 +49,7 @@ python source_scraper.py
 
 ## 核心设计
 
-- **DeepSeek 核心大脑**：默认模型为 `deepseek-flash`，默认兼容入口为 `https://api.deepseek.com`。
+- **模型配置**：默认模型为 `deepseek-flash`，默认兼容入口为 `https://api.deepseek.com`。
 - **Pydantic 校验**：默认使用 DeepSeek JSON Object 模式，再通过 Pydantic `ListingDraft` 二次校验；支持 `OPENAI_STRUCTURED_MODE=json_schema` 的端点可切换为 Structured Outputs。
 - **内容生成与定价分离**：LLM 负责翻译、卖点、Markdown 详情、类目和标签；Python 根据成本重新计算所有售价。
 - **参数可覆盖**：构造 `ListingAgent` 时可以传入自定义 `model` 和 `base_url`。
